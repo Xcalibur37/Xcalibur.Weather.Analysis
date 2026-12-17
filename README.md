@@ -1,0 +1,431 @@
+# Xcalibur.Weather.Analysis
+
+![.NET Version](https://img.shields.io/badge/.NET-11.0%20%7C%2010.0-blue)
+[![License](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](LICENSE-2.0.txt)
+
+A .NET analysis library that resolves a single, trustworthy **current weather condition** from multiple, imperfect sources. It fuses direct observations, 15-minute (short-term) model data, and hourly model data into one `CurrentCondition` result with a resolved WMO weather code, a developing condition, a weather trend, confidence values, a quality score, and full source provenance.
+
+**Created by**: Joshua Arzt | **Company**: Xcalibur Systems, LLC.
+
+## Purpose
+
+**Xcalibur.Weather.Analysis** is designed to:
+
+- Resolve one authoritative current condition from observations, 15-minute forecasts, and hourly forecasts
+- Weight each source by its evidence level, and decay observation influence by age and by distance from the station
+- Ensure safety-critical weather (thunderstorms, heavy precipitation, hail, heavy snow) is never hidden by a lower-priority source
+- Detect when sources disagree and surface that disagreement through confidence and quality values
+- Look ahead through upcoming forecast points to report a developing condition and a weather trend
+- Report how the result was built (which sources were present, station details, observation age and distance)
+- Provide ready-made weighting presets for common operating scenarios, including automatic selection by station distance
+
+## 💡 Use Cases
+
+This library is ideal for:
+
+- **Weather Applications**: A single "right now" condition for headers, tiles, and widgets, even when observations are missing or stale
+- **Dashboards & UI Development**: Display-ready conditions with confidence and trend indicators (clearing, becoming cloudier, increasing precipitation)
+- **Smart Home Systems**: Automations that react to a reliable current condition rather than a single raw feed
+- **Alerting & Notifications**: "Rain starting soon" or "storm developing" messaging driven by the developing condition and trend
+- **Data Quality Monitoring**: Use the quality score and source-disagreement flag to audit provider reliability
+- **Backend Services**: Normalize multi-provider data into one consistent `CurrentCondition` model for APIs
+- **Prototyping & MVPs**: Tunable presets that work out of the box with no custom weighting math
+
+## 📋 Table of Contents
+
+- [Purpose](#purpose)
+- [Use Cases](#-use-cases)
+- [Features](#features)
+- [Installation](#installation)
+- [Requirements](#requirements)
+- [Usage](#usage)
+  - [Basic Resolution](#basic-resolution)
+  - [Choosing a Weighting Preset](#choosing-a-weighting-preset)
+  - [Automatic Selection by Station Distance](#automatic-selection-by-station-distance)
+  - [Custom Weighting](#custom-weighting)
+  - [Developing Condition and Trend](#developing-condition-and-trend)
+  - [Deterministic Resolution for Testing](#deterministic-resolution-for-testing)
+  - [Reading the Result](#reading-the-result)
+- [How It Works](#how-it-works)
+  - [Evidence Levels](#evidence-levels)
+  - [Source Weights and Exponential Decay](#source-weights-and-exponential-decay)
+  - [Weather Code Selection](#weather-code-selection)
+  - [Observation Text Mapping](#observation-text-mapping)
+  - [Developing Condition and Trend Rules](#developing-condition-and-trend-rules)
+  - [Confidence](#confidence)
+  - [Quality Score](#quality-score)
+  - [Field Resolution Rules](#field-resolution-rules)
+- [API Overview](#api-overview)
+- [Weighting Presets](#weighting-presets)
+- [Best Practices](#best-practices)
+- [Dependencies](#dependencies)
+- [License](#license)
+- [Related Projects](#related-projects)
+- [Author](#author)
+
+## Features
+
+### Current Condition Resolution
+- **Three-level evidence model**: Direct observations, 15-minute model data, and hourly model data are combined with distinct roles
+- **Categorical resolution**: Weather codes are *selected*, never averaged, so the result is always a real WMO 4677 code
+- **Severity-aware selection**: Thunderstorms, hail, heavy snow, and heavy rain receive severity multipliers so significant weather is always visible
+- **Uncorroborated hourly cap**: A model-only severe hourly code cannot override a fresh observation unless another source supports it
+- **Source disagreement detection**: Flags when an observation materially conflicts with a forecast and reduces confidence and quality
+- **Developing condition and trend**: Looks ahead through upcoming 15-minute and hourly points
+- **Provenance**: `ConditionSourceInfo` reports source availability, timestamps, station ID/name, observation age, and distance
+
+### Weighting Configuration
+- **Six presets** via `ConditionWeightingFactory`: Strict, Balanced, Conservative, Progressive, ForecastHeavy, and Lenient
+- **Distance-based auto-selection** via `CreateForDistance`
+- **Exponential age and distance decay** with hard cut-off limits
+- **Fully customizable** through the `ConditionWeighting` model
+
+### Robustness
+- Invalid values (`NaN`, infinity, negative values) are normalized safely
+- Future-dated observations are treated as current rather than inflating confidence
+- Circular (vector) averaging for wind direction across the 0°/360° boundary
+- Injectable `TimeService` for deterministic tests
+
+## Installation
+
+### Project Reference
+```xml
+<ItemGroup>
+  <ProjectReference Include="..\Xcalibur.Weather.Analysis\Xcalibur.Weather.Analysis.csproj" />
+</ItemGroup>
+```
+
+### .NET CLI
+```bash
+dotnet add reference ..\Xcalibur.Weather.Analysis\Xcalibur.Weather.Analysis.csproj
+```
+
+## Requirements
+
+- **.NET 11.0** or **.NET 10.0**
+- **Xcalibur.Weather.Models** (project dependency) - `CurrentCondition`, `ConditionWeighting`, observation and forecast models
+- **Xcalibur.Weather.Services** (project dependency) - `TimeService`
+- **Xcalibur.Weather.Helpers** (project dependency)
+
+## Usage
+
+### Basic Resolution
+
+```csharp
+using Xcalibur.Weather.Analysis;
+using Xcalibur.Weather.Models.Implementation.Condition;
+
+// Uses the Balanced preset by default
+var resolver = new CurrentConditionHelper();
+
+CurrentCondition current = resolver.Resolve(
+	observation,           // WeatherObservation?       - nearest direct observation
+	shortTermForecast,     // ShortTermForecastPoint?   - current 15-minute point
+	hourlyForecast);       // HourlyForecastPoint?      - current hourly point
+
+Console.WriteLine($"Code: {current.WeatherCode}");
+Console.WriteLine($"Temperature: {current.Temperature}");
+Console.WriteLine($"Confidence: {current.CurrentConfidence:P0}");
+Console.WriteLine($"Quality: {current.QualityScore:F0}/100");
+```
+
+Any of the three sources may be `null`. When no source supplies a weather code, the result falls back to clear sky.
+
+### Choosing a Weighting Preset
+
+```csharp
+// Only fresh, nearby data is acceptable
+var strict = new CurrentConditionHelper(ConditionWeightingFactory.CreateStrict());
+
+// Observations are known to be high quality
+var conservative = new CurrentConditionHelper(ConditionWeightingFactory.CreateConservative());
+
+// Sparse observation network - any data is better than none
+var lenient = new CurrentConditionHelper(ConditionWeightingFactory.CreateLenient());
+```
+
+### Automatic Selection by Station Distance
+
+```csharp
+// Pick the preset that fits how far away the observation station is
+ConditionWeighting weighting = ConditionWeightingFactory.CreateForDistance(observation?.DistanceKm);
+
+var resolver = new CurrentConditionHelper(weighting);
+var current = resolver.Resolve(observation, shortTermForecast, hourlyForecast);
+```
+
+| Station Distance | Preset |
+|------------------|--------|
+| 0 - 5 km | Strict |
+| 5 - 12 km | Balanced |
+| 12 - 25 km | Progressive |
+| 25 - 50 km | ForecastHeavy |
+| 50 - 100 km | Lenient |
+| 100+ km or `null` | Lenient |
+
+### Custom Weighting
+
+```csharp
+var weighting = new ConditionWeighting
+{
+	ObservationWeight = 1.0,
+	ShortTermForecastWeight = 0.6,
+	HourlyForecastWeight = 0.3,
+
+	ObservationAgeDecayPerMinute = 0.02,
+	MaxObservationAgeMinutes = 45,
+
+	ObservationDistanceDecayPerKm = 0.04,
+	MaxObservationDistanceKm = 40
+};
+
+var resolver = new CurrentConditionHelper(weighting);
+```
+
+### Developing Condition and Trend
+
+Supply upcoming forecast points (nearest first) to unlock the developing condition and trend:
+
+```csharp
+var current = resolver.Resolve(
+	observation,
+	shortTermForecast,
+	hourlyForecast,
+	referenceTime: null,                       // defaults to UTC now
+	upcomingShortTerm: nextShortTermPoints,    // IReadOnlyList<ShortTermForecastPoint>
+	upcomingHourly: nextHourlyPoints);         // IReadOnlyList<HourlyForecastPoint>
+
+switch (current.WeatherTrend)
+{
+	case WeatherTrend.IncreasingPrecipitation:
+		Console.WriteLine($"Precipitation ahead (code {current.DevelopingWeatherCode})");
+		break;
+	case WeatherTrend.Clearing:
+		Console.WriteLine("Conditions are clearing");
+		break;
+	case WeatherTrend.BecomingCloudier:
+		Console.WriteLine("Becoming cloudier");
+		break;
+	case WeatherTrend.Stable:
+		Console.WriteLine("No significant change expected");
+		break;
+	case WeatherTrend.NoData:
+		Console.WriteLine("Not enough data to determine a trend");
+		break;
+}
+```
+
+### Deterministic Resolution for Testing
+
+```csharp
+// Pass an explicit reference time...
+var current = resolver.Resolve(observation, shortTerm, hourly,
+	referenceTime: new DateTimeOffset(2026, 1, 15, 12, 0, 0, TimeSpan.Zero));
+
+// ...and/or inject a TimeService
+var resolver = new CurrentConditionHelper(weighting: null, timeService: fakeTimeService);
+```
+
+### Reading the Result
+
+```csharp
+// Resolution results
+int? code = current.WeatherCode;                       // Resolved current WMO code
+int? developing = current.DevelopingWeatherCode;       // Most notable upcoming code
+double currentConfidence = current.CurrentConfidence;  // 0.0 - 1.0
+double developingConfidence = current.DevelopingConfidence; // 0.0 - 1.0
+WeatherTrend trend = current.WeatherTrend;
+bool disagree = current.SourcesDisagree;
+double quality = current.QualityScore;                 // 0 - 100
+
+// Provenance
+ConditionSourceInfo info = current.SourceInfo;
+Console.WriteLine($"Observation: {info.HasObservation}, short-term: {info.HasShortTermForecast}, hourly: {info.HasHourlyForecast}");
+Console.WriteLine($"Station: {info.StationName} ({info.StationId}), {info.ObservationDistanceKm:F1} km, {info.ObservationAgeMinutes:F0} min old");
+```
+
+## How It Works
+
+### Evidence Levels
+
+Sources are not treated as equals. Each one has a distinct purpose:
+
+| Level | Source | Role |
+|-------|--------|------|
+| 1 | Direct observation | Establishes what is actually happening now |
+| 2 | 15-minute forecast | Establishes immediate/developing conditions and fills gaps when observations are unavailable |
+| 3 | Hourly forecast | Provides broader model context and is the final fallback |
+
+### Source Weights and Exponential Decay
+
+Forecast weights are used as configured. The observation weight decays with both age and distance:
+
+```
+weight_effective = weight_base × exp(-age × decay_age) × exp(-distance × decay_distance)
+```
+
+An observation older than `MaxObservationAgeMinutes`, or farther than `MaxObservationDistanceKm`, is discarded entirely (weight `0`). Exponential decay is used instead of linear decay because recent data degrades slowly, old data degrades quickly, and there are no sharp cut-offs inside the limits.
+
+Balanced preset examples:
+
+| Age decay (0.02/min) | Weight | | Distance decay (0.04/km) | Weight |
+|----------------------|--------|-|--------------------------|--------|
+| 10 min | ~82% | | 10 km | ~67% |
+| 30 min | ~55% | | 20 km | ~45% |
+| 60 min | ~30% (then discarded) | | 50 km | ~14% (then discarded) |
+
+Observations without a timestamp or distance simply skip the corresponding decay.
+
+### Weather Code Selection
+
+Each participating source's weight is scaled by a **severity multiplier**, and the highest result wins. Ties favor the earlier source (observation, then short-term, then hourly).
+
+| Severity Tier | Multiplier |
+|---------------|-----------|
+| Thunderstorms and thunderstorm variants | 3.0× |
+| Hail, ice/snow pellets, moderate-to-heavy snow | 2.5× |
+| Moderate-to-heavy rain, freezing rain/drizzle | 2.0× |
+| Light-to-moderate rain, snow, drizzle | 1.5× |
+| Light drizzle, fog, precipitation in the vicinity | 1.2× |
+| Clear, cloudy, haze | 1.0× |
+
+An hourly code that is more severe than 1.5× is **capped at 1.5×** unless the observation or short-term forecast supports the same condition family. This prevents a model-only severe code from overriding a fresh observation.
+
+### Observation Text Mapping
+
+Observations are mapped to a WMO code in this order:
+
+1. **Decoded thunderstorm code** (`WeatherObservation.WeatherCode` 95-99), which distinguishes hail
+2. **Thunderstorm flags** reported by the observation service
+3. **Decoded present weather** (`WeatherObservation.WeatherCode`). Observation services only set sky-state codes (0-3) for stations that report present weather, so they reliably mean no precipitation, fog or thunderstorm. Present weather is decoded from METAR and NWS weather groups, DWD `present_weather`, ECCC SWOB `prsnt_wx_#` (MSC code table) and JMA AMeDAS `weather` (hourly, staffed or weather-sensor stations only)
+4. **Condition text** (case-insensitive, specific phrases before generic ones): blizzard → snow → freezing rain/drizzle → drizzle → rain → fog/mist → mostly clear → clear/fair → partly → cloud/overcast. Intensity wording ("heavy", "moderate", otherwise light) selects the code within each family
+5. **Visibility fallback**: visibility under 1 km infers fog
+
+If none of these produce a code, the observation does not contribute a weather code (its measurements are still used). Cloud cover alone never produces a code, because a station without a present-weather sensor cannot confirm that no precipitation is falling.
+
+### Developing Condition and Trend Rules
+
+The look-ahead list contains the current hourly code, then upcoming short-term points, then upcoming hourly points. Unrecognized codes are skipped.
+
+- **Developing condition**: The most significant upcoming code that is more severe than, or materially different from, the current code. The earliest point wins ties. When nothing notable is ahead, the short-term (then hourly) code is used.
+- **Trend**:
+  - `IncreasingPrecipitation` - precipitation is starting or intensifying
+  - `Clearing` - precipitation is ending, or the mean cloud rank drops by at least 0.5
+  - `BecomingCloudier` - the mean cloud rank rises by at least 0.5 with no precipitation ahead
+  - `Stable` - no meaningful change, or a single point with no look-ahead data
+  - `NoData` - no look-ahead data and no short-term forecast
+
+### Confidence
+
+- **Current confidence** starts from the strongest effective source weight that supports the selected condition family, then adds a **+0.10** bonus when two sources agree and **+0.05** more when all three agree
+- **Disagreement** (an observation materially different from a forecast) multiplies the result by **0.90**
+- **Developing confidence** is based on short-term evidence: precipitation ≥ 2 mm → 0.90, ≥ 1 mm → 0.80, any precipitation → 0.65, a valid model code → 0.70, cloud cover only → 0.50
+- Values are always clamped to 0.0 - 1.0
+
+### Quality Score
+
+Quality describes **evidence availability and reliability** and is intentionally different from confidence. Each source contributes points scaled by its effective weight, and only when it supplies a usable condition:
+
+| Source | Maximum Points |
+|--------|---------------|
+| Observation | 60 |
+| Short-term forecast | 25 |
+| Hourly forecast | 15 |
+
+The total (0 - 100) is multiplied by 0.90 when sources disagree.
+
+### Field Resolution Rules
+
+| Field Type | Rule |
+|------------|------|
+| Temperature, dew point, humidity, pressure, wind speed, gusts, visibility | Prefer the observation; fall back to short-term, then hourly |
+| Apparent temperature | Prefer the observation's apparent temperature (derived from its temperature, humidity and wind); fall back to short-term, then hourly |
+| Cloud cover | Prefer the observation's total cloud cover percentage; fall back to short-term, then hourly |
+| Wind direction | Weighted circular (vector) average of valid directions (0° - 360°) |
+| Rain, showers, snowfall, snow depth | Short-term, then hourly (observations do not provide comparable values) |
+| Visibility | Short-term meters are converted to kilometers |
+| Cloud cover description, conditions text | Taken from the observation |
+| Precipitation last hour | Observation only; forecast accumulations are not interchangeable with that window |
+| Precipitation probability, UV index | Hourly model output; never blended |
+| Thunderstorm flag and condition | Observation service only |
+| Day / night | Short-term forecast, defaulting to day |
+
+## API Overview
+
+### CurrentConditionHelper
+
+| Member | Description |
+|--------|-------------|
+| `CurrentConditionHelper(ConditionWeighting? config = null, TimeService? timeService = null)` | Creates a resolver. Defaults to the Balanced preset and the singleton `TimeService` |
+| `Resolve(WeatherObservation?, ShortTermForecastPoint?, HourlyForecastPoint?, DateTimeOffset? referenceTime = null, IReadOnlyList<ShortTermForecastPoint>? upcomingShortTerm = null, IReadOnlyList<HourlyForecastPoint>? upcomingHourly = null)` | Resolves the current `CurrentCondition` from the available sources |
+
+### ConditionWeightingFactory
+
+| Method | Description |
+|--------|-------------|
+| `CreateStrict()` | Tight constraints; only very recent, very close observations |
+| `CreateBalanced()` | Default balanced profile; observations have highest priority |
+| `CreateConservative()` | Strongly favors observations with slow decay |
+| `CreateProgressive()` | Favors recent forecasts; observations lose relevance faster |
+| `CreateForecastHeavy()` | Forecasts dominate; for distant or unreliable observations |
+| `CreateLenient()` | Wide acceptance; for sparse data |
+| `CreateForDistance(double? observationDistanceKm)` | Selects a preset from the station distance band |
+
+## Weighting Presets
+
+| Preset | Observation | Short-Term | Hourly | Age Decay (/min) | Max Age (min) | Distance Decay (/km) | Max Distance (km) |
+|--------|-------------|-----------|--------|------------------|---------------|----------------------|-------------------|
+| Strict | 1.0 | 0.7 | 0.4 | 0.06 | 20 | 0.08 | 25 |
+| Balanced | 1.0 | 0.6 | 0.3 | 0.02 | 60 | 0.04 | 50 |
+| Conservative | 1.0 | 0.4 | 0.2 | 0.01 | 90 | 0.03 | 60 |
+| Progressive | 0.8 | 0.8 | 0.5 | 0.04 | 30 | 0.05 | 40 |
+| ForecastHeavy | 0.6 | 0.9 | 0.6 | 0.05 | 30 | 0.12 | 40 |
+| Lenient | 1.0 | 0.5 | 0.3 | 0.006 | 120 | 0.02 | 100 |
+
+## Best Practices
+
+### Always Supply What You Have
+Pass whichever sources are available. Missing sources are handled gracefully; the result reflects this through `SourceInfo`, `CurrentConfidence`, and `QualityScore`.
+
+```csharp
+var current = resolver.Resolve(observation: null, shortTermForecast, hourlyForecast);
+```
+
+### Provide Look-Ahead Points
+A single forecast point cannot establish a trend. Supply `upcomingShortTerm` and `upcomingHourly` (nearest first) to get a meaningful developing condition and trend.
+
+### Match the Preset to Your Data
+Use `CreateForDistance` when the observation station varies per request, and a fixed preset when your data quality is consistent.
+
+### Act on Disagreement
+When `SourcesDisagree` is `true`, consider showing the observed condition with a softer confidence indicator or surfacing the discrepancy to users.
+
+### Reuse the Resolver
+`CurrentConditionHelper` holds only its configuration and time service, so a single instance can be reused for repeated resolutions.
+
+## Dependencies
+
+This library references:
+- **Xcalibur.Weather.Models** - Condition, observation, and forecast models
+- **Xcalibur.Weather.Services** - Time service and weather service providers
+- **Xcalibur.Weather.Helpers** - Weather helper utilities
+
+## License
+
+This project is licensed under the Apache License 2.0. See the [LICENSE-2.0.txt](LICENSE-2.0.txt) file for details.
+
+Copyright © 2006 - 2027, Xcalibur Systems, LLC - All Rights Reserved
+
+## Related Projects
+
+- **[Xcalibur.Weather.Helpers](https://www.nuget.org/packages/Xcalibur.Weather.Helpers/)** - Conversion utilities and high-level helpers for weather services
+- **[Xcalibur.Weather.Services](https://www.nuget.org/packages/Xcalibur.Weather.Services/)** - HTTP client services for weather APIs and models ([GitHub](https://github.com/Xcalibur37/Xcalibur.Weather.Services))
+
+---
+
+*Part of the Xcalibur Weather ecosystem for comprehensive weather data integration.*
+
+## Author
+
+**Joshua Arzt**  
+Xcalibur Systems, LLC

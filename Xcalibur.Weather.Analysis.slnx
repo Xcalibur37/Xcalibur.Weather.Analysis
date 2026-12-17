@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="Xcalibur.Weather.Analysis\Xcalibur.Weather.Analysis.csproj" />
+  <Project Path="Xcalibur.Weather.Analysis.Tests\Xcalibur.Weather.Analysis.Tests.csproj" />
+</Solution>
