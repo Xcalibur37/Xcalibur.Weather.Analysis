@@ -322,6 +322,47 @@ The look-ahead list contains the current hourly code, then upcoming short-term p
 - **Developing confidence** is based on short-term evidence: precipitation ≥ 2 mm → 0.90, ≥ 1 mm → 0.80, any precipitation → 0.65, a valid model code → 0.70, cloud cover only → 0.50
 - Values are always clamped to 0.0 - 1.0
 
+#### Interpreting Current Confidence
+
+`CurrentConfidence` is a **heuristic score of how well the sources support the selected condition**. It is not a calibrated probability: `0.70` does not mean a 70% chance that the condition is correct.
+
+Typical values with the **Balanced** preset:
+
+| Situation | Confidence |
+|-----------|------------|
+| Fresh, nearby observation with forecasts agreeing | ~1.00 |
+| Fresh, nearby observation with both forecasts disagreeing | 0.90 |
+| Both forecasts agree, no observation | 0.70 |
+| 15-minute forecast only | 0.60 |
+| Observation only, 10 minutes old and 10 km away | ~0.55 |
+| 15-minute thunderstorm code overrides a differing observation and hourly forecast | 0.54 |
+| Hourly forecast only | 0.30 |
+| No usable data | 0.00 |
+
+The library does not enforce any thresholds. The following bands are a suggested starting point for the Balanced preset:
+
+| Confidence | Level | Suggested handling |
+|------------|-------|--------------------|
+| 0.85 and above | High | Display normally. Requires a reasonably fresh, nearby observation |
+| 0.60 to below 0.85 | Good | Display normally |
+| 0.40 to below 0.60 | Fair | A single weaker source or a conflict; consider a subtle indicator |
+| Above 0 and below 0.40 | Low | Typically hourly model data, or a stale or distant observation |
+| 0 | None | No evidence; treat the condition as unknown |
+
+Keep the following in mind:
+
+- **Zero confidence is not clear sky.** When no source provides a weather code, the result reports clear sky as a placeholder with `0.0` confidence. Show it as unknown
+- **Do not hide severe weather because confidence is low.** Severity multipliers can deliberately select a condition that fewer or weaker sources support
+- **Presets are not directly comparable.** For example, two agreeing forecasts reach `1.0` with `ForecastHeavy`. `CreateForDistance` can select different presets between requests
+- **Cloud differences are neutral.** Partly cloudy and overcast earn no agreement bonus, and also no disagreement penalty
+- **Read it alongside other values.** `QualityScore` describes how much evidence is available, and `SourcesDisagree` reports whether the observation conflicts with a forecast
+
+#### Interpreting Developing Confidence
+
+`DevelopingConfidence` is a separate scale with fixed values (`0`, `0.50`, `0.65`, `0.70`, `0.80`, `0.90`), so the bands above do not apply to it.
+
+It is based only on the **current 15-minute forecast point**, even when the developing condition comes from a later look-ahead point, and is `0` when no short-term forecast is supplied. A high value therefore does not necessarily support that specific developing condition.
+
 ### Quality Score
 
 Quality describes **evidence availability and reliability** and is intentionally different from confidence. Each source contributes points scaled by its effective weight, and only when it supplies a usable condition:
