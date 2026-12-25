@@ -7,7 +7,7 @@
 
 		<!-- NuGet Package Metadata -->
 		<PackageId>Xcalibur.Weather.Analysis</PackageId>
-		<Version>1.0.1</Version>
+		<Version>1.0.2</Version>
 		<Authors>Joshua Arzt</Authors>
 		<Company>Xcalibur Systems, LLC.</Company>
 		<Product>Xcalibur.Weather.Analysis</Product>
@@ -17,7 +17,7 @@
 		<RepositoryType>git</RepositoryType>
 		<PackageIcon>X_logo_512.png</PackageIcon>
 		<PackageTags>weather;analysis;current-conditions;weather-conditions;observations;forecast;wmo;weather-code;confidence;weighting;trend;meteorology;weather-data</PackageTags>
-		<PackageReleaseNotes>Added confidence scoring to clarify what to expect from a current condition output.</PackageReleaseNotes>
+		<PackageReleaseNotes>Updated Xcalibur.Weather.Helpers to 1.1.10 and Xcalibur.Weather.Models to 1.1.9. WMO weather codes now include display descriptions. No changes to current condition resolution.</PackageReleaseNotes>
 		<PublishRepositoryUrl>true</PublishRepositoryUrl>
 		<EmbedUntrackedSources>true</EmbedUntrackedSources>
 		<PackageLicenseExpression></PackageLicenseExpression>
@@ -49,8 +49,8 @@
 	</ItemGroup>
 
 	<ItemGroup>
-		<PackageReference Include="Xcalibur.Weather.Helpers" Version="1.1.9" />
-		<PackageReference Include="Xcalibur.Weather.Models" Version="1.1.7" />
+		<PackageReference Include="Xcalibur.Weather.Helpers" Version="1.1.10" />
+		<PackageReference Include="Xcalibur.Weather.Models" Version="1.1.9" />
 	</ItemGroup>
 
 </Project>

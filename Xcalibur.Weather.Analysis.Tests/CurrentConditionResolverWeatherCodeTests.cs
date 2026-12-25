@@ -1,3 +1,5 @@
+using System.ComponentModel;
+using System.Reflection;
 using FluentAssertions;
 using Xcalibur.Weather.Models.Implementation.WeatherForecast;
 using static Xcalibur.Weather.Analysis.Tests.TestData;
@@ -10,6 +12,24 @@ namespace Xcalibur.Weather.Analysis.Tests;
 /// </summary>
 public class CurrentConditionResolverWeatherCodeTests
 {
+    #region Code Descriptions
+
+    public static TheoryData<WmoCode> AllWmoCodes => new(Enum.GetValues<WmoCode>());
+
+    [Theory]
+    [MemberData(nameof(AllWmoCodes))]
+    public void Resolve_AnyWmoForecastCode_ReturnsCodeWithDisplayDescription(WmoCode code)
+    {
+        var result = Resolver().Resolve(null, ShortTerm((int)code), null, Now);
+
+        result.WeatherCode.Should().Be((int)code);
+        var description = typeof(WmoCode).GetField(((WmoCode)result.WeatherCode!.Value).ToString())!
+            .GetCustomAttribute<DescriptionAttribute>()?.Description;
+        description.Should().NotBeNullOrWhiteSpace("consumers display the resolved code by its description");
+    }
+
+    #endregion
+
     #region Source Availability
 
     [Fact]
