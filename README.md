@@ -15,7 +15,6 @@ A .NET analysis library that resolves a single, trustworthy **current weather co
 
 - Updated **Xcalibur.Weather.Helpers** to 1.1.11, which also installs **Xcalibur.Weather.Models** and **Xcalibur.Weather.Services** 1.1.11
 - **Xcalibur.Weather.Models** is no longer referenced directly, but is still installed automatically. If your project references it directly, update that reference to 1.1.11
-- No changes to current condition resolution
 - **Breaking for code that reads Meteoalarm alerts**: `MeteoalarmCapInfoResponse.Category` in **Xcalibur.Weather.Models** is now a list
 
 ### 1.0.2
