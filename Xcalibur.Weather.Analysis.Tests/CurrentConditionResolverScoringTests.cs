@@ -198,6 +198,31 @@ public class CurrentConditionResolverScoringTests
         result.CurrentConfidence.Should().Be(0.0);
     }
 
+    [Theory]
+    // The "Typical values" table in README.md.
+    [InlineData(WmoCode.Overcast, 0, 0, WmoCode.Overcast, WmoCode.Overcast, WmoCode.Overcast, 1.00)]
+    [InlineData(WmoCode.ClearSky, 0, 0, WmoCode.ContinuousSlightRain, WmoCode.ContinuousSlightRain, WmoCode.ClearSky, 0.90)]
+    [InlineData(null, 0, 0, WmoCode.Overcast, WmoCode.Overcast, WmoCode.Overcast, 0.70)]
+    [InlineData(null, 0, 0, WmoCode.Overcast, null, WmoCode.Overcast, 0.60)]
+    [InlineData(WmoCode.Overcast, 10, 10, null, null, WmoCode.Overcast, 0.55)]
+    [InlineData(WmoCode.ClearSky, 0, 0, WmoCode.Thunderstorm, WmoCode.Overcast, WmoCode.Thunderstorm, 0.54)]
+    [InlineData(null, 0, 0, null, WmoCode.Overcast, WmoCode.Overcast, 0.30)]
+    [InlineData(null, 0, 0, null, null, WmoCode.ClearSky, 0.00)]
+    public void Resolve_BalancedPreset_ProducesDocumentedConfidence(WmoCode? observed, double ageMinutes, double distanceKm,
+        WmoCode? shortTerm, WmoCode? hourly, WmoCode expectedCode, double expectedConfidence)
+    {
+        var resolver = new CurrentConditionResolver(ConditionWeightingFactory.CreateBalanced());
+
+        var result = resolver.Resolve(
+            observed is null ? null : Observation(Code(observed), ageMinutes, distanceKm),
+            shortTerm is null ? null : ShortTerm(Code(shortTerm)),
+            hourly is null ? null : Hourly(Code(hourly)),
+            Now);
+
+        result.WeatherCode.Should().Be((int)expectedCode);
+        result.CurrentConfidence.Should().BeApproximately(expectedConfidence, 0.005, "the documented values are rounded to two decimals");
+    }
+
     #endregion
 
     #region Quality Score

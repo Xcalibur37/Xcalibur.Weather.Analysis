@@ -1,6 +1,6 @@
 # Xcalibur.Weather.Analysis
 
-![Version](https://img.shields.io/badge/version-1.0.2-blue)
+![Version](https://img.shields.io/badge/version-1.0.3-blue)
 [![NuGet](https://img.shields.io/nuget/v/Xcalibur.Weather.Analysis.svg)](https://www.nuget.org/packages/Xcalibur.Weather.Analysis/)
 ![.NET Version](https://img.shields.io/badge/.NET-11.0%20%7C%2010.0-blue)
 [![License](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](LICENSE-2.0.txt)
@@ -10,6 +10,13 @@ A .NET analysis library that resolves a single, trustworthy **current weather co
 **Created by**: Joshua Arzt | **Company**: Xcalibur Systems, LLC.
 
 ## What's New
+
+### 1.0.3
+
+- Updated **Xcalibur.Weather.Helpers** to 1.1.11, which also installs **Xcalibur.Weather.Models** and **Xcalibur.Weather.Services** 1.1.11
+- **Xcalibur.Weather.Models** is no longer referenced directly, but is still installed automatically. If your project references it directly, update that reference to 1.1.11
+- No changes to current condition resolution
+- **Breaking for code that reads Meteoalarm alerts**: `MeteoalarmCapInfoResponse.Category` in **Xcalibur.Weather.Models** is now a list
 
 ### 1.0.2
 
@@ -105,22 +112,22 @@ This library is ideal for:
 
 ### .NET CLI
 ```bash
-dotnet add package Xcalibur.Weather.Analysis --version 1.0.2
+dotnet add package Xcalibur.Weather.Analysis --version 1.0.3
 ```
 
 ### Package Reference
 ```xml
 <ItemGroup>
-  <PackageReference Include="Xcalibur.Weather.Analysis" Version="1.0.2" />
+  <PackageReference Include="Xcalibur.Weather.Analysis" Version="1.0.3" />
 </ItemGroup>
 ```
 
 ## Requirements
 
 - **.NET 11.0** or **.NET 10.0**
-- **Xcalibur.Weather.Models** 1.1.9 - `CurrentCondition`, `ConditionWeighting`, observation and forecast models
-- **Xcalibur.Weather.Helpers** 1.1.10 - Weather helper utilities
-- **Xcalibur.Weather.Services** (installed with Helpers) - `TimeService`
+- **Xcalibur.Weather.Helpers** 1.1.11 - Weather helper utilities
+- **Xcalibur.Weather.Models** 1.1.11 (installed with Helpers) - `CurrentCondition`, `ConditionWeighting`, observation and forecast models
+- **Xcalibur.Weather.Services** 1.1.11 (installed with Helpers) - `TimeService`
 
 ## Usage
 
@@ -478,9 +485,9 @@ When `SourcesDisagree` is `true`, consider showing the observed condition with a
 ## Dependencies
 
 This library references:
-- **Xcalibur.Weather.Models** 1.1.9 - Condition, observation, and forecast models
-- **Xcalibur.Weather.Helpers** 1.1.10 - Weather helper utilities
-- **Xcalibur.Weather.Services** (via Helpers) - Time service
+- **Xcalibur.Weather.Helpers** 1.1.11 - Weather helper utilities
+- **Xcalibur.Weather.Models** 1.1.11 (via Helpers) - Condition, observation, and forecast models
+- **Xcalibur.Weather.Services** 1.1.11 (via Helpers) - Time service
 
 ## License
 

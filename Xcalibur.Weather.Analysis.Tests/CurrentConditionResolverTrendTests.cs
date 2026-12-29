@@ -141,6 +141,25 @@ public class CurrentConditionResolverTrendTests
         result.DevelopingWeatherCode.Should().Be((int)WmoCode.ContinuousSlightRain);
     }
 
+    [Theory]
+    // The current hourly code takes one slot, so 63 upcoming points fill the 64-entry stack buffer.
+    [InlineData(31, 32)]
+    [InlineData(32, 32)]
+    [InlineData(96, 168)]
+    public void Resolve_LongLookahead_ConsidersEveryPoint(int shortTermCount, int hourlyCount)
+    {
+        var shortTerm = Enumerable.Repeat((int)WmoCode.ClearSky, shortTermCount).ToArray();
+        var hourly = Enumerable.Repeat((int)WmoCode.ClearSky, hourlyCount).ToArray();
+        hourly[^1] = (int)WmoCode.Thunderstorm;
+
+        var result = Resolver().Resolve(Observation((int)WmoCode.ClearSky), ShortTerm(), Hourly((int)WmoCode.ClearSky), Now,
+            UpcomingShortTerm(shortTerm), UpcomingHourly(hourly));
+
+        result.WeatherCode.Should().Be((int)WmoCode.ClearSky);
+        result.DevelopingWeatherCode.Should().Be((int)WmoCode.Thunderstorm, "the last upcoming point is the only notable one");
+        result.WeatherTrend.Should().Be(WeatherTrend.IncreasingPrecipitation);
+    }
+
     #endregion
 
     #region Weather Trend
